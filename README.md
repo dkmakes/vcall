@@ -46,3 +46,4 @@ python3 -m http.server 5500   # http://localhost:5500
 - dkmakes.com/translate 앱이 쓰는 주소. 같은 통화방 비밀번호로 들어오고, 글자만 받아 Gemini Flash-Lite로 번역
 - 서버 Secret: `TRANSLATE_GEMINI_KEY` (없으면 앱이 기기 번역만 사용), 선택 `TRANSLATE_MODEL`
 - 하루 3시간(유럽 중부 시간 자정에 초기화). `worker/src/index.js`의 `TR_DAY_MS`
+- `/say`: 번역문을 소리로 (Google Cloud Text-to-Speech). Secret `TRANSLATE_TTS_KEY`. 매달 Chirp 3 HD 90만 자, 그다음 WaveNet 360만 자에서 멈춤

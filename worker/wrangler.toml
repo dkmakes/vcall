@@ -29,3 +29,4 @@ ALLOWED_ORIGINS = "https://dkmakes.com,https://www.dkmakes.com"
 #   GEMINI_MODEL        (선택) 요약 모델 이름. 비우면 기본값 사용
 #   TRANSLATE_GEMINI_KEY  dkmakes.com/translate 통역용 Gemini API 키 (선택, 하루 3시간 한도)
 #   TRANSLATE_MODEL       (선택) 통역 모델 이름. 비우면 gemini-3.1-flash-lite
+#   TRANSLATE_TTS_KEY     통역 음성용 Google Cloud Text-to-Speech API 키 (선택, 무료 한도 안에서만 사용)
