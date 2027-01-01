@@ -40,3 +40,9 @@ python3 -m http.server 5500   # http://localhost:5500
 - 요약은 두 사람 화면에 같은 창으로 뜨고, 함께 고칠 수 있어요 (Yjs, `vendor/yjs.min.js`). Copy / Download
 - 입장 전 화면의 "Words to recognise" 칸에 이름·용어를 넣으면 받아쓰기와 요약에 반영
 - 서버 Secret: `GEMINI_API_KEY` (없으면 요약 대신 원문 기록을 넣어 줌), 선택 `GEMINI_MODEL`
+
+## 통역 번역 (`/translate`)
+
+- dkmakes.com/translate 앱이 쓰는 주소. 같은 통화방 비밀번호로 들어오고, 글자만 받아 Gemini Flash-Lite로 번역
+- 서버 Secret: `TRANSLATE_GEMINI_KEY` (없으면 앱이 기기 번역만 사용), 선택 `TRANSLATE_MODEL`
+- 하루 3시간(유럽 중부 시간 자정에 초기화). `worker/src/index.js`의 `TR_DAY_MS`
