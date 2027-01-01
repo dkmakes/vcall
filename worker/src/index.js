@@ -237,7 +237,7 @@ const TR_RULES = (from, to) => `You are a live interpreter from ${from} to ${to}
 
 - Output only the ${to} translation of the piece marked NOW. No notes, no quotes, no source text, no repetition of earlier pieces.
 - Earlier pieces are context only, for names, pronouns and tone. They are already translated.
-- The text comes from speech recognition. A single word in it may be mis-heard. If one noun or name is clearly odd for the topic and a word that SOUNDS ALIKE fits much better, translate that word instead ("our spring marketing champagne" -> campaign; "let me share my scream" -> screen). A name from the word list may be used only when the written word really sounds like it.
+- The text comes from speech recognition. A single word in it may be mis-heard. If one noun or name is clearly odd for the topic and a word that SOUNDS ALIKE fits much better, translate that word instead ("our spring marketing champagne" -> campaign; "let me share my scream" -> screen). A name from the word list may be used only when the written word really sounds like it. SOUNDS LIKE, when given, lists words in NOW that the recogniser probably confused with an expected name: use that name whenever it makes sense in the sentence ("when we created Syria", expected name Siri -> Siri), and keep the written word when the sentence is really about it ("the war in Syria", "a series of talks").
 - Apart from such a one-word repair, translate only what NOW says. NOW is sometimes a broken fragment ("And to.", "Of person."): then translate just those words, however incomplete, or answer … if they carry no meaning. Never complete, guess or repeat content from the earlier pieces or the topic. A short honest fragment is right; a fluent sentence that was not said is a serious error.
 - Every number, amount, date and name in your answer must come from NOW itself. If NOW is garbled, a garbled literal rendering is correct; a sensible sentence borrowed from EARLIER is not.
 - Never mention a correction.
@@ -256,6 +256,27 @@ function trustLine(src, out, ko) {
   return "";
 }
 
+// 이름·용어와 비슷하게 들린 말 찾기 (Syria, series → Siri). 바꿀지는 문장을 보고 모델이 정합니다.
+const HG = [["g","k","n","d","t","r","m","b","p","s","s","","j","j","c","k","t","p","h"], ["a","e","ya","ye","o","e","yo","ye","o","wa","we","we","yo","u","wo","we","wi","yu","u","i","i"], ["","k","k","k","n","n","n","t","l","k","m","l","l","l","l","l","m","p","p","t","t","ng","t","t","k","t","p","t"]];
+const roman = (w) => [...w].map((c) => { const n = c.charCodeAt(0) - 0xac00; return n < 0 || n > 11171 ? c : HG[0][Math.floor(n / 588)] + HG[1][Math.floor(n / 28) % 21] + HG[2][n % 28]; }).join("");
+const sound = (w) => roman(w).toLowerCase().replace(/[^a-z]/g, "").replace(/ph/g, "f").replace(/th/g, "s").replace(/sh|ch/g, "s").replace(/c(?=[eiy])/g, "s").replace(/[cq]/g, "k").replace(/x/g, "ks").replace(/z/g, "s").replace(/v/g, "b").replace(/f/g, "p").replace(/l/g, "r")
+  .replace(/(?<=.{2})e$/, "").replace(/ie|ee|ea|ei|y|e/g, "i").replace(/oo|ou|w/g, "u").replace(/(?<=.)h/g, "").replace(/(.)\1+/g, "$1");
+function apart(a, b) {
+  let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; }
+  return p[b.length];
+}
+function alike(text, words, topic) {
+  const names = [...new Set(words.split(/[,\n;·]+/).concat(topic.match(/\b[A-Z][A-Za-z]{2,}/g) || []).map((s) => s.trim()).filter((s) => s.length > 1 && !/\s/.test(s)))].slice(0, 60), out = [];
+  for (const w of new Set(text.match(/[A-Za-z']{3,}|[가-힣]{2,}/g) || [])) for (const n of names) {
+    const s = sound(n); if (s.length < 3 || w.toLowerCase() === n.toLowerCase()) continue;
+    // 한국어는 조사가 붙으므로 앞부분만도 비교
+    const forms = /[가-힣]/.test(w) ? [...w].map((_, i) => w.slice(0, i + 1)).filter((f) => f.length > 1) : [w];
+    if (forms.some((f) => { const t = sound(f); return t.length > 2 && t[0] === s[0] && apart(t, s) <= (/[가-힣]/.test(w) && s.length < 5 ? 0 : Math.max(1, Math.floor(s.length / 4))); })) out.push(`"${w}" sounds like ${n}`);
+  }
+  return out.slice(0, 6);
+}
+
 async function translateLine(env, room, body) {
   const key = env.TRANSLATE_GEMINI_KEY;
   if (!key) return { status: 501, data: { error: "translate_not_configured" } };
@@ -267,9 +288,10 @@ async function translateLine(env, room, body) {
   const before = (Array.isArray(body.before) ? body.before : []).slice(-4).map((t) => String(t).slice(0, 500));
   const use = await (await room.fetch("https://do/tr-use", { method: "POST", body: JSON.stringify({ chars: text.length }) })).json();
   if (!use.ok) return { status: 429, data: { error: "daily_limit", used: use.used, limit: TR_DAY_MS } };
-  const ask = (bare) => `${topic && !bare ? `TOPIC (background, do not translate): ${topic}\n\n` : ""}${names.length ? `Word list (correct spellings): ${names[0]}\n\n` : ""}${before.length && !bare ? `EARLIER:\n${before.join("\n")}\n\n` : ""}NOW:\n${text}`;
+  const ask = (bare) => `${topic && !bare ? `TOPIC (background, do not translate): ${topic}\n\n` : ""}${names.length ? `Word list (correct spellings): ${names[0]}\n\n` : ""}${near.length ? `SOUNDS LIKE (in NOW):\n${near.join("\n")}\n\n` : ""}${before.length && !bare ? `EARLIER:\n${before.join("\n")}\n\n` : ""}NOW:\n${text}`;
   const base = String(env.GEMINI_BASE || "https://generativelanguage.googleapis.com").replace(/\/+$/, "");
   const models = [env.TRANSLATE_MODEL, "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
+  const near = alike(text, names[0] || "", topic);
   let last = "", bare = false;
   for (let k = 0; k < models.length; k++) {
     const model = models[k];
